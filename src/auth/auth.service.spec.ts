@@ -5,11 +5,11 @@ import * as bcrypt from 'bcrypt';
 import { AuthService } from './auth.service';
 import { UsersService } from '../users/users.service';
 
-const mockUser = { id: 1, email: 'test@test.com', password: 'hashed_pw' };
+const mockUser = { id: 1, email: 'test@test.com', password: 'hashed_pw', role: 'candidate' };
 
 describe('AuthService', () => {
   let authService: AuthService;
-  let usersService: jest.Mocked<Pick<UsersService, 'findByEmail' | 'findById' | 'create' | 'updatePlan'>>;
+  let usersService: jest.Mocked<Pick<UsersService, 'findByEmail' | 'findById' | 'create'>>;
 
   beforeEach(async () => {
     const module = await Test.createTestingModule({
@@ -21,7 +21,6 @@ describe('AuthService', () => {
             findByEmail: jest.fn(),
             findById: jest.fn(),
             create: jest.fn(),
-            updatePlan: jest.fn(),
           },
         },
         {
@@ -47,9 +46,10 @@ describe('AuthService', () => {
       expect(usersService.create).toHaveBeenCalledWith(
         'test@test.com',
         expect.stringMatching(/^\$2/), // bcrypt hash starts with $2
+        undefined,
       );
       expect(result.accessToken).toBe('mock.jwt.token');
-      expect(result.user).toEqual({ id: 1, email: 'test@test.com' });
+      expect(result.user).toEqual({ id: 1, email: 'test@test.com', role: 'candidate' });
     });
 
     it('throws ConflictException when email is already taken', async () => {

@@ -1,9 +1,10 @@
 import { AppController } from './app.controller';
 
 describe('AppController', () => {
-  it('getData returns the protected data message', () => {
+  it('root returns the ATS welcome object', () => {
     const controller = new AppController();
-    const result = controller.getData();
-    expect(result.message).toContain('Protected data');
+    const result = controller.root();
+    expect(result.name).toContain('Applicant Tracking System');
+    expect(result.docs).toBe('/docs');
   });
 });
