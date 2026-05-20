@@ -1,8 +1,11 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, OneToMany } from 'typeorm';
 import { Exclude } from 'class-transformer';
-import { ApiKey } from '../../api-keys/entities/api-key.entity';
-import { Webhook } from '../../webhooks/entities/webhook.entity';
-import { Plan } from '../../common/plans';
+
+export enum Role {
+  ADMIN = 'admin',
+  EMPLOYER = 'employer',
+  CANDIDATE = 'candidate',
+}
 
 @Entity()
 export class User {
@@ -16,15 +19,9 @@ export class User {
   @Column()
   password: string;
 
-  @Column({ type: 'text', default: Plan.FREE })
-  plan: Plan;
+  @Column({ type: 'text', default: Role.CANDIDATE })
+  role: Role;
 
   @CreateDateColumn()
   createdAt: Date;
-
-  @OneToMany(() => ApiKey, (apiKey) => apiKey.user)
-  apiKeys: ApiKey[];
-
-  @OneToMany(() => Webhook, (webhook) => webhook.user)
-  webhooks: Webhook[];
 }

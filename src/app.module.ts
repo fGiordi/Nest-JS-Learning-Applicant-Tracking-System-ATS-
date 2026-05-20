@@ -5,9 +5,9 @@ import * as Joi from 'joi';
 import { AppController } from './app.controller';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
-import { ApiKeysModule } from './api-keys/api-keys.module';
-import { UsageModule } from './usage/usage.module';
-import { WebhooksModule } from './webhooks/webhooks.module';
+import { JobsModule } from './jobs/jobs.module';
+import { ApplicationsModule } from './applications/applications.module';
+import { AnalyticsModule } from './analytics/analytics.module';
 import { HealthModule } from './health/health.module';
 import { RequestLoggerMiddleware } from './common/middleware/request-logger.middleware';
 
@@ -30,9 +30,9 @@ import { RequestLoggerMiddleware } from './common/middleware/request-logger.midd
     }),
     AuthModule,
     UsersModule,
-    ApiKeysModule,
-    UsageModule,
-    WebhooksModule,
+    JobsModule,
+    ApplicationsModule,
+    AnalyticsModule,
     HealthModule,
   ],
   controllers: [AppController],

@@ -5,7 +5,6 @@ import { UsersService } from '../users/users.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { User } from '../users/entities/user.entity';
-import type { Plan } from '../common/plans';
 
 @Injectable()
 export class AuthService {
@@ -19,7 +18,7 @@ export class AuthService {
     if (existing) throw new ConflictException('Email already registered');
 
     const hashedPassword = await bcrypt.hash(dto.password, 10);
-    const user = await this.usersService.create(dto.email, hashedPassword);
+    const user = await this.usersService.create(dto.email, hashedPassword, dto.role);
     return this.signToken(user);
   }
 
@@ -33,15 +32,11 @@ export class AuthService {
     return this.signToken(user);
   }
 
-  updatePlan(userId: number, plan: Plan) {
-    return this.usersService.updatePlan(userId, plan);
-  }
-
   private signToken(user: User) {
-    const payload = { sub: user.id, email: user.email };
+    const payload = { sub: user.id, email: user.email, role: user.role };
     return {
       accessToken: this.jwtService.sign(payload),
-      user: { id: user.id, email: user.email },
+      user: { id: user.id, email: user.email, role: user.role },
     };
   }
 }

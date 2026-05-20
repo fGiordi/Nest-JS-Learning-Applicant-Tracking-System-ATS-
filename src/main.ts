@@ -16,11 +16,13 @@ async function bootstrap() {
   app.useGlobalInterceptors(new ClassSerializerInterceptor(app.get(Reflector)));
 
   const config = new DocumentBuilder()
-    .setTitle('API Platform')
-    .setDescription('API key management platform with plan-based rate limiting and webhooks')
+    .setTitle('ATS — Applicant Tracking System')
+    .setDescription(
+      'A production-style backend for managing job postings and applications. ' +
+        'Roles: admin, employer, candidate.',
+    )
     .setVersion('1.0')
     .addBearerAuth()
-    .addApiKey({ type: 'apiKey', in: 'header', name: 'x-api-key' }, 'x-api-key')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);
@@ -28,7 +30,7 @@ async function bootstrap() {
 
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
-  console.log(`API Platform:  http://localhost:${port}`);
-  console.log(`Swagger docs:  http://localhost:${port}/docs`);
+  console.log(`ATS API:      http://localhost:${port}`);
+  console.log(`Swagger docs: http://localhost:${port}/docs`);
 }
 bootstrap();

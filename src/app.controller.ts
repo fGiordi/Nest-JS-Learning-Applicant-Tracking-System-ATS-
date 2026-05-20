@@ -1,20 +1,17 @@
-import { Controller, Get, UseGuards, UseInterceptors } from '@nestjs/common';
-import { ApiTags, ApiSecurity, ApiOperation } from '@nestjs/swagger';
-import { ApiKeyGuard } from './api-keys/guards/api-key.guard';
-import { UsageInterceptor } from './usage/interceptors/usage.interceptor';
+import { Controller, Get } from '@nestjs/common';
+import { ApiTags, ApiOperation } from '@nestjs/swagger';
 
-@ApiTags('demo')
+@ApiTags('root')
 @Controller()
 export class AppController {
-  @ApiOperation({ summary: 'Protected endpoint — requires x-api-key header' })
-  @ApiSecurity('x-api-key')
-  @Get('data')
-  @UseGuards(ApiKeyGuard)
-  @UseInterceptors(UsageInterceptor)
-  getData() {
+  @ApiOperation({ summary: 'ATS API welcome message' })
+  @Get()
+  root() {
     return {
-      message:
-        'Protected data — your API key is valid and this request is logged.',
+      name: 'Applicant Tracking System API',
+      version: '1.0.0',
+      docs: '/docs',
+      health: '/health',
     };
   }
 }

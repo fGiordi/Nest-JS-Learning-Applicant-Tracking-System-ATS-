@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { User } from './entities/user.entity';
-import type { Plan } from '../common/plans';
+import { User, Role } from './entities/user.entity';
 
 @Injectable()
 export class UsersService {
@@ -19,13 +18,12 @@ export class UsersService {
     return this.usersRepo.findOne({ where: { id } });
   }
 
-  create(email: string, hashedPassword: string): Promise<User> {
-    const user = this.usersRepo.create({ email, password: hashedPassword });
+  create(email: string, hashedPassword: string, role: Role = Role.CANDIDATE): Promise<User> {
+    const user = this.usersRepo.create({ email, password: hashedPassword, role });
     return this.usersRepo.save(user);
   }
 
-  async updatePlan(id: number, plan: Plan): Promise<{ plan: Plan }> {
-    await this.usersRepo.update(id, { plan });
-    return { plan };
+  findAll(): Promise<User[]> {
+    return this.usersRepo.find({ select: ['id', 'email', 'role', 'createdAt'] });
   }
 }
