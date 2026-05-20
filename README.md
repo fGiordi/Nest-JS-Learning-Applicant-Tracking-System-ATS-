@@ -1,17 +1,18 @@
-# API Platform
+# Applicant Tracking System (ATS) API
 
-A production-ready API key management platform built with NestJS. Demonstrates JWT authentication, plan-based rate limiting, usage tracking, and webhook delivery — the same core pattern used by platforms like Stripe, Twilio, and SendGrid.
+A production-style backend for managing job postings and applications, built with NestJS. Demonstrates role-based access control, complex business workflows, status transitions, search & filtering, and analytics — the same core patterns used by platforms like Greenhouse, Lever, and Workable.
 
-Built as a learning project to explore NestJS patterns: modules, guards, interceptors, middleware, filters, and dependency injection.
+Built as a learning project (Project 3 in a NestJS portfolio) to showcase advanced backend engineering: RBAC, domain modelling, workflow orchestration, and reporting.
 
 ## Features
 
 - **JWT Authentication** — register, login, `/me` endpoint
-- **Subscription Plans** — Free (100 req/day), Pro (10,000 req/day), Enterprise (unlimited)
-- **API Key Management** — create, list, rename, deactivate keys with `sk_` prefix
-- **Per-User Rate Limiting** — daily limit enforced across all keys per user
-- **Usage Analytics** — request counts by day and by key, total lifetime usage
-- **Webhooks** — HTTP POST fired to your URL when a user hits their daily limit
+- **Role-Based Access Control** — three roles: `admin`, `employer`, `candidate` enforced on every endpoint
+- **Job Postings** — create, update, delete, publish/unpublish, search by keyword, location, and tag
+- **Applications** — submit with resume URL and cover letter, no duplicate applications per job
+- **Status Workflow** — `applied → reviewing → interview → offer / rejected` (employer-driven)
+- **Withdraw** — candidates can withdraw their own applications
+- **Analytics** — applicant funnel per job, employer overview with total applicant counts
 - **Health Check** — `GET /health` with database connectivity check
 - **Swagger UI** — interactive API docs at `/docs`
 - **Security** — Helmet headers, bcrypt password hashing, password never returned in responses
@@ -27,7 +28,6 @@ Built as a learning project to explore NestJS patterns: modules, guards, interce
 | ORM | TypeORM 0.3 |
 | Auth | JWT + Passport |
 | Validation | class-validator + Joi |
-| HTTP Client | Axios (webhook delivery) |
 | Docs | Swagger / OpenAPI |
 | Tests | Jest + Supertest |
 
@@ -39,37 +39,50 @@ erDiagram
         int id PK
         string email
         string password
-        string plan
+        string role
         datetime createdAt
     }
-    API_KEY {
+    JOB {
         int id PK
-        string key
-        string name
-        boolean active
-        int userId FK
+        string title
+        string description
+        string location
+        string status
+        string tags
+        int employerId FK
         datetime createdAt
+        datetime updatedAt
     }
-    USAGE {
+    APPLICATION {
         int id PK
-        int apiKeyId FK
-        string endpoint
-        string method
-        int statusCode
-        datetime timestamp
-    }
-    WEBHOOK {
-        int id PK
-        string url
-        boolean active
-        int userId FK
-        datetime createdAt
+        int jobId FK
+        int candidateId FK
+        string status
+        string resumeUrl
+        string coverLetter
+        datetime appliedAt
+        datetime updatedAt
     }
 
-    USER ||--o{ API_KEY : "owns"
-    USER ||--o{ WEBHOOK : "registers"
-    API_KEY ||--o{ USAGE : "generates"
+    USER ||--o{ JOB : "posts"
+    USER ||--o{ APPLICATION : "submits"
+    JOB ||--o{ APPLICATION : "receives"
 ```
+
+## Roles & Permissions
+
+| Action | admin | employer | candidate |
+|---|:---:|:---:|:---:|
+| Register / Login | ✓ | ✓ | ✓ |
+| Create / edit / delete job | ✓ | own only | — |
+| Publish / unpublish job | ✓ | own only | — |
+| Search published jobs | ✓ | ✓ | ✓ |
+| Submit application | — | — | ✓ |
+| View applications for a job | ✓ | ✓ | — |
+| View own applications | — | — | ✓ |
+| Update application status | ✓ | ✓ | — |
+| Withdraw application | — | — | ✓ |
+| View analytics | ✓ | ✓ | — |
 
 ## Getting Started
 
@@ -102,16 +115,25 @@ npm run start:dev
 npm run build && npm run start:prod
 ```
 
-Server starts at `http://localhost:3000`.
+Server starts at `http://localhost:3000`.  
 Swagger UI at `http://localhost:3000/docs`.
 
 ### Seed demo data
 
-Creates two users (`free@demo.com` / `pro@demo.com`, password `password123`), three API keys, and a webhook:
+Creates four accounts, two published jobs, one draft job, and three applications across different workflow stages:
 
 ```bash
 npm run seed
 ```
+
+Demo accounts (all passwords: `password123`):
+
+| Email | Role |
+|---|---|
+| `admin@ats.dev` | admin |
+| `employer@acme.dev` | employer |
+| `alice@candidate.dev` | candidate |
+| `bob@candidate.dev` | candidate |
 
 ---
 
@@ -119,11 +141,11 @@ npm run seed
 
 ### Auth
 
-**Register**
+**Register** (role defaults to `candidate`)
 ```bash
 curl -X POST http://localhost:3000/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"email":"you@example.com","password":"yourpassword"}'
+  -d '{"email":"you@example.com","password":"yourpassword","role":"employer"}'
 ```
 
 **Login**
@@ -139,112 +161,154 @@ curl http://localhost:3000/auth/me \
   -H "Authorization: Bearer <token>"
 ```
 
-**Update plan**
+---
+
+### Jobs
+
+**Search published jobs** (public)
 ```bash
-curl -X PATCH http://localhost:3000/auth/plan \
-  -H "Authorization: Bearer <token>" \
+# all published jobs
+curl http://localhost:3000/jobs
+
+# filter by keyword, location, and/or tag
+curl "http://localhost:3000/jobs?q=nestjs&location=remote&tag=typescript"
+```
+
+**Get a single job** (public)
+```bash
+curl http://localhost:3000/jobs/1
+```
+
+**Create a job** (employer / admin)
+```bash
+curl -X POST http://localhost:3000/jobs \
+  -H "Authorization: Bearer <employer_token>" \
   -H "Content-Type: application/json" \
-  -d '{"plan":"pro"}'
-# plan values: "free" | "pro" | "enterprise"
+  -d '{
+    "title": "Senior Backend Engineer",
+    "description": "We are looking for a NestJS expert...",
+    "location": "Remote",
+    "tags": ["nestjs", "typescript", "remote"]
+  }'
+```
+
+**Publish a job** (employer / admin)
+```bash
+curl -X PATCH http://localhost:3000/jobs/1/publish \
+  -H "Authorization: Bearer <employer_token>"
+```
+
+**Unpublish a job**
+```bash
+curl -X PATCH http://localhost:3000/jobs/1/unpublish \
+  -H "Authorization: Bearer <employer_token>"
+```
+
+**List your own job postings** (employer)
+```bash
+curl http://localhost:3000/jobs/my/listings \
+  -H "Authorization: Bearer <employer_token>"
+```
+
+**Update a job**
+```bash
+curl -X PATCH http://localhost:3000/jobs/1 \
+  -H "Authorization: Bearer <employer_token>" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Updated Title"}'
+```
+
+**Delete a job**
+```bash
+curl -X DELETE http://localhost:3000/jobs/1 \
+  -H "Authorization: Bearer <employer_token>"
 ```
 
 ---
 
-### API Keys
+### Applications
 
-**Create a key**
+**Submit an application** (candidate)
 ```bash
-curl -X POST http://localhost:3000/api-keys \
-  -H "Authorization: Bearer <token>" \
+curl -X POST http://localhost:3000/applications \
+  -H "Authorization: Bearer <candidate_token>" \
   -H "Content-Type: application/json" \
-  -d '{"name":"My Key"}'
-# returns { key: "sk_...", ... } — store this, it is only shown once
+  -d '{
+    "jobId": 1,
+    "resumeUrl": "https://mysite.com/resume.pdf",
+    "coverLetter": "I am excited about this role..."
+  }'
 ```
 
-**List your keys**
+**View applications for a job** (employer / admin)
 ```bash
-curl http://localhost:3000/api-keys \
-  -H "Authorization: Bearer <token>"
+curl http://localhost:3000/applications/job/1 \
+  -H "Authorization: Bearer <employer_token>"
 ```
 
-**Rename a key**
+**View your own applications** (candidate)
 ```bash
-curl -X PATCH http://localhost:3000/api-keys/1 \
-  -H "Authorization: Bearer <token>" \
+curl http://localhost:3000/applications/mine \
+  -H "Authorization: Bearer <candidate_token>"
+```
+
+**Update application status** (employer / admin)
+```bash
+curl -X PATCH http://localhost:3000/applications/1/status \
+  -H "Authorization: Bearer <employer_token>" \
   -H "Content-Type: application/json" \
-  -d '{"name":"Production Key"}'
+  -d '{"status":"interview"}'
+# status values: "applied" | "reviewing" | "interview" | "offer" | "rejected"
 ```
 
-**Deactivate a key**
+**Withdraw an application** (candidate)
 ```bash
-curl -X DELETE http://localhost:3000/api-keys/1 \
-  -H "Authorization: Bearer <token>"
+curl -X DELETE http://localhost:3000/applications/1/withdraw \
+  -H "Authorization: Bearer <candidate_token>"
 ```
 
 ---
 
-### Protected Endpoint (API key auth)
+### Analytics
 
+**Applicant funnel for a job** (employer / admin)
 ```bash
-curl http://localhost:3000/data \
-  -H "x-api-key: sk_your_key_here"
-```
-
-Returns `{ message, plan, requestsToday, dailyLimit }`. Once the daily limit is hit, returns `429 Too Many Requests` and fires any registered webhooks.
-
----
-
-### Usage Stats
-
-```bash
-curl http://localhost:3000/usage \
-  -H "Authorization: Bearer <token>"
+curl http://localhost:3000/analytics/jobs/1 \
+  -H "Authorization: Bearer <employer_token>"
 ```
 
 Response:
 ```json
 {
-  "plan": "free",
-  "dailyLimit": 100,
-  "requestsToday": 12,
-  "total": 340,
-  "byDay": [{ "date": "2025-01-15", "count": 12 }],
-  "byKey": [{ "keyId": 1, "name": "My Key", "count": 340 }]
+  "jobId": 1,
+  "total": 5,
+  "funnel": {
+    "applied": 2,
+    "reviewing": 1,
+    "interview": 1,
+    "offer": 0,
+    "rejected": 1
+  }
 }
 ```
 
----
-
-### Webhooks
-
-**Register a webhook URL**
+**Employer overview** (employer / admin)
 ```bash
-curl -X POST http://localhost:3000/webhooks \
-  -H "Authorization: Bearer <token>" \
-  -H "Content-Type: application/json" \
-  -d '{"url":"https://webhook.site/your-id"}'
+curl http://localhost:3000/analytics/overview \
+  -H "Authorization: Bearer <employer_token>"
 ```
 
-**List webhooks**
-```bash
-curl http://localhost:3000/webhooks \
-  -H "Authorization: Bearer <token>"
-```
-
-**Deactivate a webhook**
-```bash
-curl -X DELETE http://localhost:3000/webhooks/1 \
-  -H "Authorization: Bearer <token>"
-```
-
-Webhook payload fired on rate limit:
+Response:
 ```json
 {
-  "event": "rate_limit.exceeded",
-  "userId": 1,
-  "plan": "free",
-  "dailyLimit": 100,
-  "timestamp": "2025-01-15T10:30:00.000Z"
+  "totalJobs": 3,
+  "publishedJobs": 2,
+  "totalApplicants": 7,
+  "jobs": [
+    { "jobId": 1, "title": "Senior NestJS Backend Engineer", "status": "published", "applicants": 5 },
+    { "jobId": 2, "title": "Frontend React Developer", "status": "published", "applicants": 2 },
+    { "jobId": 3, "title": "DevOps Engineer", "status": "draft", "applicants": 0 }
+  ]
 }
 ```
 
@@ -258,21 +322,50 @@ curl http://localhost:3000/health
 
 ---
 
-## How It Works
+## Application Status Workflow
 
 ```
-Request → ApiKeyGuard → validates x-api-key header
-                      → checks key exists + is active
-                      → checks per-user daily usage vs plan limit
-                      → if limited: fires webhooks → 429
-                      → if ok: attaches apiKey to request
-
-        → Controller handles request
-
-        → UsageInterceptor → logs usage record after response
+[candidate submits]
+       │
+       ▼
+   APPLIED
+       │
+       ▼  (employer reviews)
+  REVIEWING
+       │
+       ▼  (employer schedules interview)
+  INTERVIEW
+       │
+      / \
+     /   \
+   OFFER  REJECTED
 ```
 
-Rate limiting is per **user**, not per key. A user with multiple active keys shares one daily quota — they cannot bypass limits by creating more keys.
+Business rules enforced:
+- Candidates can only apply to **published** jobs
+- One application per candidate per job (duplicate → `409 Conflict`)
+- Only employers or admins can advance the status
+- Only the owning candidate can withdraw
+
+---
+
+## How RBAC Works
+
+```
+Request → JwtAuthGuard   → verifies Bearer token, attaches user to req
+        → RolesGuard     → reads @Roles() metadata, checks user.role
+        → Controller     → business logic runs with req.user
+```
+
+The `@Roles()` decorator is applied at the handler or controller level:
+
+```typescript
+@Roles(Role.EMPLOYER, Role.ADMIN)
+@Patch(':id/publish')
+publish(@Param('id') id: number, @Request() req) {
+  return this.jobsService.publish(id, req.user);
+}
+```
 
 ---
 
@@ -285,7 +378,7 @@ npm test
 # unit tests with coverage
 npm run test:cov
 
-# e2e tests (uses in-memory SQLite, no real DB touched)
+# e2e tests
 npm run test:e2e
 ```
 
@@ -295,17 +388,25 @@ npm run test:e2e
 
 ```
 src/
-├── auth/           # JWT auth, register/login, plan management
-├── api-keys/       # API key CRUD, ApiKeyGuard, rate limiting
-├── usage/          # UsageInterceptor, stats, isRateLimited logic
-├── webhooks/       # Webhook CRUD, HTTP delivery via axios
-├── users/          # User entity and service
-├── health/         # GET /health via @nestjs/terminus
+├── auth/                  # JWT auth, register/login, @me endpoint
+│   ├── dto/               # RegisterDto (with role), LoginDto
+│   ├── guards/            # JwtAuthGuard
+│   └── strategies/        # JwtStrategy — validates token, loads user
+├── users/                 # User entity (id, email, password, role)
+├── jobs/                  # Job CRUD, publish/unpublish, search/filter
+│   ├── dto/               # CreateJobDto, UpdateJobDto, SearchJobsDto
+│   └── entities/          # Job entity (title, description, location, tags, status)
+├── applications/          # Apply, status workflow, withdraw
+│   ├── dto/               # ApplyDto, UpdateStatusDto
+│   └── entities/          # Application entity with ApplicationStatus enum
+├── analytics/             # Funnel per job, employer overview
+├── health/                # GET /health via @nestjs/terminus
 ├── common/
-│   ├── filters/    # GlobalExceptionFilter — consistent error shape
-│   ├── middleware/ # RequestLoggerMiddleware — request/response logging
-│   └── plans.ts    # Plan enum and daily limits
+│   ├── decorators/        # @Roles() — sets metadata for RolesGuard
+│   ├── guards/            # RolesGuard — enforces role requirements
+│   ├── filters/           # GlobalExceptionFilter — consistent error shape
+│   └── middleware/        # RequestLoggerMiddleware — request/response logging
 ├── app.module.ts
-├── main.ts
-└── seed.ts
+├── main.ts                # Bootstrap, Swagger config, global pipes/filters
+└── seed.ts                # Demo data: 4 users, 3 jobs, 3 applications
 ```
